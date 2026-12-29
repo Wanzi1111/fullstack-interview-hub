@@ -1,6 +1,6 @@
 # 2025–2026 全栈 & AI 面试题库（含个人项目深挖、Color 11 技术栈专项、真题与手写/设计）
 
-> 共收录 **207 题**（通用高频 99 题 + 个人项目深挖 50 题 + Color 11 技术栈专项 15 题 + 真题收录 23 题 + 手写/设计/行为/SQL 20 题）。
+> 共收录 **212 题**（通用高频 99 题 + 个人项目深挖 50 题 + Color 11 技术栈专项 20 题 + 真题收录 23 题 + 手写/设计/行为/SQL 20 题）。
 > 配套交互式在线刷题页：[interview-hub.html](interview-hub.html)（双击本地可用，或直接免费托管至 GitHub Pages / Cloudflare Pages）。
 
 ## 目录
@@ -11,7 +11,7 @@
 - 四、异步队列 / 实时通信 / 工程化（Bull / SSE / Docker / 排障）（12 题）
 - 五、AI 全栈专题（SSE 流式 / RAG & pgvector / MCP / Agent / Token 计费）（22 题）
 - 六、我的项目深挖（nest-admin / Color 11 / 活动实践平台）（50 题）
-- 七、Color 11 技术栈专项（Flutter / Prisma / PostgreSQL）（15 题）
+- 七、Color 11 技术栈专项（Flutter / Prisma / PostgreSQL）（20 题）
 - 八、真题收录（面试截图 / 实战真题）（23 题）
 - 九、手写代码 / 开放系统设计 / STAR 行为面与高频 SQL（20 题）
 
@@ -1894,6 +1894,61 @@ function reactive(obj) {
 - **参考答法**：把关系业务和向量检索收在同一个 PostgreSQL 里，对中小团队和 Color 11 这类多租户/个人隐私应用来说是性价比最高的 AI 架构：权限隔离天然在 SQL 层完成，部署维护成本直接减半。
 - **面试官连环追问**：
   - 当 pgvector 表里数据量涨到几百万行且带 WHERE user_id = ? 过滤时，可能会遇到什么召回率下降问题？怎么调优？
+
+### STK-16. 【FastAPI】FastAPI 是什么？为什么 AI/视觉微服务都爱用它？路由函数写 def 和 async def 有什么关键区别？
+
+- **来源**：专项 · Python / FastAPI ｜ **难度**：中 ｜ **标签**：`FastAPI` `Python` `ASGI` `Pydantic`
+- **核心要点**：
+  - FastAPI 定位：Python 生态最主流的现代高性能 Web 框架（类比 Node 里的 NestJS/Fastify），基于 Starlette（ASGI 异步协议）+ **Pydantic**（用 Python 类型注解自动做入参校验 + 自动生成 Swagger/OpenAPI 文档），配合 uvicorn 服务器运行
+  - 为什么选它：Python 是 AI/CV/数据科学原生生态（rembg/OpenCV/PyTorch），FastAPI 几行代码就能把本地模型包装成标准 REST API 给 NestJS 调
+  - 高频面试坑（def vs async def）：I/O 密集型接口（查库、调外部 HTTP）用 async def 跑在事件循环；**CPU 密集型接口（如 Color 11 services/vision/main.py 的 /analyze 图像处理）必须用普通同步 def**！FastAPI 会自动把普通 def 扔进外部线程池执行，不会卡死整个异步事件循环；如果错误写成 async def 却在里面跑同步 OpenCV 计算，会把整个服务阻塞住
+- **参考答法**：一句话记清：FastAPI = Python 版的“高性能 + 自动校验 + 自动 Swagger”接口框架。特别加分的细节是：我们 Color 11 的视觉服务 /analyze 接口特意用了同步 def 而不是 async def，让 FastAPI 自动调度到线程池跑 CPU 抠图计算，不阻塞 /health 等其他并发请求。
+- **面试官连环追问**：
+  - ASGI（uvicorn）和传统 Python WSGI（Flask/Gunicorn）有什么区别？
+
+### STK-17. 【本地视觉服务】Color 11 的 services/vision 是怎么做到“零大模型费用”完成衣物抠图和主色/辅色识别的？
+
+- **来源**：专项 · Python / CV ｜ **难度**：中 ｜ **标签**：`FastAPI` `rembg` `OpenCV` `K-Means`
+- **核心要点**：
+  - 1. 智能抠图（rembg + ONNX）：用开源显著性目标分割模型（U2Net ONNX CPU 推理）去除杂乱背景，得到透明前景掩码
+  - 2. 白底合成与规范化（OpenCV + Pillow）：对前景做边缘平滑、裁剪居中并合成纯白底平铺图（matteBase64），提升衣柜展示统一感
+  - 3. 主色/辅色提取（scikit-learn K-Means）：只对前景衣物像素（排除背景白像素）做 K-Means 颜色聚类，按像素占比取 Top 主色和辅色，再转换出 HEX 与 HSV（h/s/v）给后端规则引擎配色用
+- **参考答法**：相比每次传图都调云端视觉大模型（慢且按次收费），本地 ONNX + OpenCV + K-Means 流水线零 Token 成本、响应稳定且隐私不出本机；云端模型只作为需要更深层风格理解或高精度平铺补全时的可切换选项。
+- **面试官连环追问**：
+  - 做 K-Means 聚类提取衣物主色时，为什么必须先抠图去掉背景再聚类？（否则会把背景地板/床单颜色当成衣服主色）
+
+### STK-18. 【Supabase & 公钥验签】Supabase 是什么？项目里用到的 JWKS（jwks-rsa）非对称公钥验签原理是什么？和传统 JWT_SECRET 有什么区别？
+
+- **来源**：专项 · Supabase / JWKS ｜ **难度**：中 ｜ **标签**：`Supabase` `JWKS` `公钥验签` `JWT`
+- **核心要点**：
+  - Supabase 是什么：开源版 Firebase（BaaS 后端即服务），底层核心是 **PostgreSQL**，自带 Auth（认证中心）、Storage（对象存储）、Realtime（实时订阅）和 Kong API 网关，让独立/小团队快速起项目且不锁死在私有库（随时可直连 PG 迁移）
+  - 传统对称验签（HS256 + JWT_SECRET）：签发方和验证方共用同一把密钥，一旦业务微服务多了密钥满天飞，泄露风险大且难轮换
+  - JWKS 非对称公钥验签（RS256/ES256 + jwks-rsa）：认证中心用**私钥**签发 JWT（Header 带 kid 密钥编号），并公开一个只读 JSON 地址（/.well-known/jwks.json）放**公钥列表**；NestJS 后端通过 jwks-rsa 自动按 kid 拉取并缓存对应公钥来验签——即使公钥公开也绝对伪造不了 Token，且认证中心随时可无感轮换密钥
+- **参考答法**：用大白话理解 JWKS：认证中心（如 Supabase Auth）像印钞厂，握着绝对保密的私钥盖防伪章；你的 NestJS 后端通过 jwks-rsa 去官网拉一张公开的“验钞样本（公钥）”缓存在本地，只负责验真伪、绝不需要知道私钥，既安全又支持无缝换密钥。
+- **面试官连环追问**：
+  - jwks-rsa 每次请求都会发 HTTP 去拉公钥吗？（不会，内置本地缓存 + 限流，只有遇到新 kid 密钥轮换时才回源拉取）
+
+### STK-19. 【微信 OAuth 登录】微信授权登录的完整前后端时序是什么？openid 和 unionid 有什么核心区别？
+
+- **来源**：专项 · 微信 OAuth ｜ **难度**：中 ｜ **标签**：`微信登录` `OAuth2` `openid` `unionid`
+- **核心要点**：
+  - 完整时序：① 客户端（App/小程序）唤起微信授权拿到一次性临时票据 **code**（5 分钟有效且仅用一次）；② 客户端把 code 发给 NestJS 后端 /v1/auth/wechat/login；③ **后端**携带 AppID + AppSecret + code 请求微信服务器换取 openid / unionid（AppSecret 绝不放前端！）；④ 后端查 wechat_accounts 表（无则自动创建 User + 绑定记录），签发系统自己的 JWT 返回给客户端
+  - openid vs unionid：① **openid** 是用户在**单个应用**（如某一个小程序或某一个 App）下的唯一标识，同一个人在你家 App 和小程序里的 openid 是**不一样**的；② **unionid** 是同一微信开放平台账号下**跨所有应用（App + 小程序 + 公众号）**的全局唯一标识
+  - Color 11 表设计：wechat_accounts 同时存 openid（unique）和 unionid（nullable unique），为未来“Flutter App + 微信小程序引流”账号打通提前铺路
+- **参考答法**：核心守住两条红线：一是 AppSecret 只能在后端用 code 换身份，前端绝不能直接调微信换票接口；二是只要未来可能同时有 App 和小程序，建表和查用户就必须预留 unionid 字段，否则同一用户跨端登录会变成两个独立衣柜账号。
+- **面试官连环追问**：
+  - 微信登录时如果只信任前端直接传过来的 openid 而不走后端 code 换取，会导致什么严重安全漏洞？（攻击者伪造任意 openid 直接登录别人账号）
+
+### STK-20. 【AI 架构】Color 11 同时对接了本地视觉 FastAPI、Gemini、OpenAI 兼容接口（豆包等）和阿里云百炼 DashScope，后端如何优雅设计多模型可插拔架构？
+
+- **来源**：专项 · 多模型路由 ｜ **难度**：中 ｜ **标签**：`多模型路由` `策略模式` `OpenAI兼容` `DashScope`
+- **核心要点**：
+  - 统一领域出参：不管底层调哪家模型，业务层只认统一接口返回结构（cutout bytes + ClothingAttributesResult），把各厂商迥异的 JSON 格式差异隔离在各自的 Adapter Service 里
+  - 配置驱动路由（策略模式）：通过环境变量 AI_PROVIDER 动态选择 Provider（local / gemini / compat），业务 Service 零改动即可切供应商或做灰度降级
+  - 统一横切能力：超时控制、内容安全拒审识别（isCloudContentRejected 严禁降级绕过）、白名单枚举清洗（过滤模型偶发胡编的非法 category/season）和限流配额（@AiQuota）全部收敛在公共层
+- **参考答法**：大模型厂商迭代极快、价格和限流随时变，绝不能把某一家 SDK 写死在业务逻辑里。用“统一契约 + 适配器封装 + 环境变量路由 + 输出枚举清洗兜底”，就能做到 1 分钟切换模型供应商且业务稳如老狗。
+- **面试官连环追问**：
+  - 如果大模型返回的 category 不在 ClothingCategory 枚举里（模型幻觉），你的适配层怎么防入库报错？（用 Set 白名单校验并安全回退默认值）
 
 ---
 
