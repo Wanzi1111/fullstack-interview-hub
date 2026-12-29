@@ -1,6 +1,6 @@
-# 2025–2026 全栈 & AI 面试题库（含个人项目深挖、真题收录与手写/系统设计/行为面）
+# 2025–2026 全栈 & AI 面试题库（含个人项目深挖、Color 11 技术栈专项、真题与手写/设计）
 
-> 共收录 **187 题**（通用高频 99 题 + 个人项目深挖 45 题 + 真题收录 23 题 + 手写/设计/行为面 20 题）。
+> 共收录 **207 题**（通用高频 99 题 + 个人项目深挖 50 题 + Color 11 技术栈专项 15 题 + 真题收录 23 题 + 手写/设计/行为/SQL 20 题）。
 > 配套交互式在线刷题页：[interview-hub.html](interview-hub.html)（双击本地可用，或直接免费托管至 GitHub Pages / Cloudflare Pages）。
 
 ## 目录
@@ -10,9 +10,10 @@
 - 三、数据库 & Redis（索引 / 事务 / N+1 / 缓存 / 分布式锁 / 限流幂等）（22 题）
 - 四、异步队列 / 实时通信 / 工程化（Bull / SSE / Docker / 排障）（12 题）
 - 五、AI 全栈专题（SSE 流式 / RAG & pgvector / MCP / Agent / Token 计费）（22 题）
-- 六、我的项目深挖（nest-admin / Color 11 / 活动实践平台）（45 题）
-- 七、真题收录（面试截图 / 实战真题）（23 题）
-- 八、手写代码 / 开放系统设计 / STAR 行为面与灵魂拷问（20 题）
+- 六、我的项目深挖（nest-admin / Color 11 / 活动实践平台）（50 题）
+- 七、Color 11 技术栈专项（Flutter / Prisma / PostgreSQL）（15 题）
+- 八、真题收录（面试截图 / 实战真题）（23 题）
+- 九、手写代码 / 开放系统设计 / STAR 行为面与高频 SQL（20 题）
 
 ---
 
@@ -1589,6 +1590,64 @@ function reactive(obj) {
 - **面试官连环追问**：
   - 后端接口未启动或弱网时，客户端怎么设计兜底体验而不直接白屏报错？
 
+### PRJ-C11-19. 【Color 11 · 最新落地】AI 造型师智能体（AgentChatService）是如何实现多意图自动识别、多轮上下文记忆与工具步骤透明化的？
+
+- **来源**：项目 · Color 11 ｜ **难度**：高 ｜ **标签**：`Color 11` `AI Agent` `多意图路由` `上下文记忆`
+- **核心要点**：
+  - 4 种业务意图自动识别与纠偏（detectIntent）：PLACE（去哪拍/旅游穿搭）、DAILY（今日/通勤穿搭）、ITEM（围绕单品配搭）、PRE_BUY（买前百搭度/复穿率评估）
+  - 持久化多轮记忆：通过 PostgreSQL 的 agent_sessions + agent_messages 两张表保存会话与结构化 payload（建联合索引 [userId, updatedAt] 与 [sessionId, createdAt]），每次对话自动加载历史上下文
+  - 工具步骤可观测（toolSteps）：向前端透出“已自动识别意图 → 已加载 N 条上下文 → 已分析目的地与天气 → 已检索衣柜 M 件单品 → 已生成 K 套方案”，提升 AI 交互信任感
+- **参考答法**：这不是简单透传一个 Chat API，而是带业务意图路由的垂直 Agent：先用规则/自然语言自动纠偏意图，再按意图调度天气服务、衣柜查询、规则引擎或买前评估模型，并把每步执行状态通过 toolSteps 返回前端，同时前置过一次 assertTextSafe 内容安全审核。
+- **面试官连环追问**：
+  - 为什么先用轻量正则/规则做意图识别和纠偏，而不是每句话都多调一次大模型做分类？（降低首字延迟 TTFT 且省 1 次 LLM 调用成本）
+
+### PRJ-C11-20. 【Color 11 · 最新落地】AI 虚拟试穿模块（TryOnService）是怎么设计的？全身照这种敏感隐私数据怎么保证安全合规？
+
+- **来源**：项目 · Color 11 ｜ **难度**：高 ｜ **标签**：`Color 11` `虚拟试穿` `隐私合规` `多模态`
+- **核心要点**：
+  - 隐私最小化硬约束：用户上传的全身照（personImageDataUrl）**仅在内存中传给多模态生图模型，绝不落盘、绝不写数据库**，库里 TryOnTask 只保存脱敏后的任务元数据、所选 clothingIds、姿势预设和生成结果路径
+  - 5 套场景化拍照姿势预设（街拍漫步/咖啡馆坐姿/海边回眸/对镜自拍/极简画报）：同时产出英文生图提示词 + 中文机位/手势/表情/光线摄影指导（poseGuide JSON）
+  - 安全前置校验：校验 data:image/ 前缀、场景描述文本过安全风控、解码前 64 字节做图片文件头魔数（Magic Bytes）校验防伪装文件
+- **参考答法**：全身照属于高度敏感的个人生物/肖像信息，我直接在架构层面规定“原图只过内存不落盘”，既极大降低数据泄露风险与存储成本，也符合隐私合规最小化原则。
+- **面试官连环追问**：
+  - 虚拟试穿生图耗时较长（10-30 秒），目前同步等和后续改异步队列 + SSE 推送各有什么权衡？
+
+### PRJ-C11-21. 【Color 11 · 最新落地】会员体系（MembershipService）和 @AiQuota 限流守卫是怎么联动控制 AI 成本的？如果 Redis 挂了会怎样？
+
+- **来源**：项目 · Color 11 ｜ **难度**：高 ｜ **标签**：`Color 11` `会员体系` `AiQuotaGuard` `限流`
+- **核心要点**：
+  - 自定义装饰器 + 守卫：@AiQuota("tryon" | "analyze" | "agent" | "body") 配合 AiQuotaGuard 用 Reflector 读取元数据，做到业务接口零侵入
+  - 双维度限流：① 分钟级防刷（c11:rl:min:{bucket}:{uid}:{minuteSlot}，TTL 65s，默认 10 次/分）；② 日级分桶额度（c11:rl:day:{bucket}:{uid}:{YYYY-MM-DD}，TTL 90000s）
+  - 会员权益联动：查用户 membershipTier === "pro" 且 membershipExpiresAt > now，Pro 会员每日额度自动享受 10 倍（PRO_QUOTA_MULTIPLIER），超限返回 HTTP 429 与明确中文提示
+  - 高可用降级：Redis 不可用或未启用时，自动降级到进程内 sharedMemoryCounters 计数，既不让服务崩溃也不至于彻底裸奔；订单金额用 amountFen（整数“分”）存库避免浮点误差
+- **参考答法**：AI 接口每次调用都要花真金白银，所以我在 Guard 层统一做了“分钟防刷 + 每日分桶配额 + Free/Pro 权益联动 + Redis 异常降级内存计数”四合一设计，财务字段全部以“分”为单位用 Int 存储。
+- **面试官连环追问**：
+  - 日级限流 Key 的 TTL 为什么设为 90000 秒（25 小时）而不是正好 86400 秒？
+
+### PRJ-C11-22. 【Color 11 · 最新落地】内容安全与上传风控（content-moderation.service.ts）做了哪 4 道防线？为什么说云端拒审绝不能降级绕过？
+
+- **来源**：项目 · Color 11 ｜ **难度**：中 ｜ **标签**：`Color 11` `内容安全` `防路径穿越` `魔数校验`
+- **核心要点**：
+  - 防线 1（文本风控 assertTextSafe）：先清洗空格和干扰符（- _ . * · / |）再匹配涉黄赌毒暴恐正则，同时精心避免误杀“露肩、短裙、裸色、暗黑风、性感优雅”等正常穿搭词
+  - 防线 2（防路径穿越 assertSafeStoragePath）：严禁 ".."、"\\" 和 "/" 开头，且强制校验白名单目录前缀（original/、matte/、avatar/、tryon/）
+  - 防线 3（文件头魔数校验 assertImageMagicBytes）：直接读二进制头部字节（JPEG 0xFFD8FF、PNG 0x89504E47、WebP RIFF+WEBP、GIF），绝不轻信文件名后缀或 Content-Type
+  - 防线 4（严禁安全降级 isCloudContentRejected）：网络超时可以降级本地兜底，但如果云端模型返回 ContentPolicyViolation / DataInspectionFailed 内容违规拒审，必须直接拦截报错，绝不能触发降级绕过安全审查！
+- **参考答法**：很多开发者做容错降级时会一把 catch 所有错误全走兜底，结果把云端内容安全拦截也给“降级放行”了——这是严重合规漏洞。区分“网络/可用性故障（可降级）”和“内容安全拒审（必须硬拦截）”是真实工程经验。
+- **面试官连环追问**：
+  - 为什么不能只用 file.mimetype 或文件扩展名 .jpg 判断用户上传的是不是图片？
+
+### PRJ-C11-23. 【Color 11 · 最新落地】你在 Color 11 封装的 RedisService，专门规避了之前在 nest-admin 里踩过的哪些经典坑？
+
+- **来源**：项目 · Color 11 ｜ **难度**：中 ｜ **标签**：`Color 11` `RedisService` `工程封装`
+- **核心要点**：
+  - 坑 1 规避：getJson 未命中严格返回 null（绝不兜底成 []），调用方可准确区分“缓存未命中”和“业务空数组”，彻底消灭 ?? 永不回源 DB 的 Bug
+  - 坑 2 规避：setJson 方法签名强制要求传 ttlSeconds（EX），从类型层面杜绝写出永不过期的脏缓存
+  - 坑 3 规避：构造函数显式挂载 client.on("error") 监听并打日志，防止 Redis 闪断时 ioredis 抛出 unhandled error 事件导致 Node 进程直接崩溃
+  - 坑 4 规避：实现 NestJS OnModuleDestroy 接口，在应用停机时调用 client.quit() 优雅关闭连接
+- **参考答法**：这就是把学习成果沉淀到真实项目的最好例子：我在 nest-admin 排查出权限缓存无 TTL 和返回 [] 陷阱后，在 Color 11 写 RedisService 时直接把这些防御规则写进了基础封装里。
+- **面试官连环追问**：
+  - 如果 Redis 里某条缓存的 JSON 字符串意外损坏导致 JSON.parse 抛错，你的 getJson 怎么处理的？（catch 打 warn 日志并按未命中 null 处理回源 DB）
+
 ### PRJ-ACT-01. 【活动实践平台】系统公告模块的草稿/已发布/已取消状态流转规则是什么？如何防止两个管理员并发点击“发布”造成重复操作？
 
 - **来源**：项目 · 活动实践平台 ｜ **难度**：中 ｜ **标签**：`活动实践平台` `公告模块` `状态机`
@@ -1668,7 +1727,177 @@ function reactive(obj) {
 
 ---
 
-## 七、真题收录（面试截图 / 实战真题）
+## 七、Color 11 技术栈专项（Flutter / Prisma / PostgreSQL）
+
+### STK-01. 【Flutter】Flutter 为什么跨端性能接近原生？它和 React Native / uni-app 有什么本质区别？Color 11 为什么从 uni-app 切到了 Flutter？
+
+- **来源**：专项 · Flutter ｜ **难度**：中 ｜ **标签**：`Flutter` `跨端原理` `Impeller/Skia`
+- **核心要点**：
+  - 渲染原理区别：React Native / uni-app 通过 JS Bridge / WebView 调用平台原生控件或 DOM 渲染，存在跨线程通信开销和双端样式差异；**Flutter 自带 Skia / Impeller 图形引擎**，直接把所有 UI 像素画在画布上，不依赖系统原生控件，iOS/Android 视觉 100% 一致且稳定 60/120fps
+  - 编译模式：开发期用 **JIT（即时编译）** 支持亚秒级 Hot Reload 热重载；发布期用 **AOT（提前编译）** 直接编成 ARM 机器码，冷启动快、无 JS 解析开销
+  - Color 11 选型原因：后续二期需要拍照实时姿势骨架叠加、拖拽试穿预览、高性能动画与原生相册/定位能力，Flutter 原生体验和图形绘制能力远强于小程序/uni-app
+- **参考答法**：一句话讲透：RN/uni-app 是“翻译官模式”（JS 指挥原生控件/WebView），Flutter 是“游戏引擎模式”（Dart AOT 机器码 + 自绘引擎直接画像素）。所以它既能保双端像素级一致，又能支撑 Color 11 的复杂穿搭交互与视觉能力。
+- **面试官连环追问**：
+  - Flutter 的 Hot Reload（热重载）和 Hot Restart（热重启）有什么区别？（前者保留应用 State 仅替换代码，后者重置整个应用状态）
+
+### STK-02. 【Flutter】Flutter 的 Widget、Element、RenderObject 三棵树是什么关系？StatelessWidget 和 StatefulWidget 的区别与核心生命周期？
+
+- **来源**：专项 · Flutter ｜ **难度**：中 ｜ **标签**：`Flutter` `三棵树` `Widget生命周期`
+- **核心要点**：
+  - 三棵树分工（类比前端 VDOM）：① **Widget**（不可变配置蓝图，极轻量，每次 setState 都会重建）；② **Element**（中间管家，对应挂载实例，负责 Diff 复用，持有 State）；③ **RenderObject**（真正负责 Layout 布局计算和 Paint 绘制的重对象，尽量复用不重建）
+  - 更新机制：setState 后重建 Widget 树，Element 对比 runtimeType 和 key（canUpdate），相同就复用 Element 和 RenderObject 只更新属性
+  - StatefulWidget 生命周期：createState → initState（只跑一次，初始化订阅/请求）→ didChangeDependencies → build（高频执行，必须纯函数）→ didUpdateWidget → dispose（释放 TextEditingController / 定时器 / 监听，防内存泄漏）
+- **参考答法**：如果你熟悉 React，理解 Flutter 三棵树秒懂：Widget 就像 React Element（轻量不可变描述），Element 就像 Fiber 节点（负责复用与挂 State），RenderObject 就像真实 DOM/布局树。所以 build() 频繁执行并不可怕，真正贵的是 RenderObject 重建，多用 const 构造函数就能直接跳过 Diff。
+- **面试官连环追问**：
+  - Flutter 里为什么推荐给不变的组件加 const 关键字？Key（ValueKey / GlobalKey）起什么作用？
+
+### STK-03. 【Flutter】Color 11 用了 flutter_riverpod 做状态管理，它和 Provider / Bloc 相比有什么优势？ref.watch、ref.read、ref.listen 有什么区别？
+
+- **来源**：专项 · Flutter ｜ **难度**：中 ｜ **标签**：`Flutter` `Riverpod` `状态管理`
+- **核心要点**：
+  - Riverpod 优势：编译期安全（不依赖 BuildContext 找祖先，彻底消灭 ProviderNotFoundException）、支持按字段 select 精准局部重建、自动管理异步加载/报错状态（AsyncValue）、极易在 widget_test 中用 ProviderScope(overrides: [...]) Mock 注入
+  - 三大 API 铁律：① **ref.watch**：在 build() 中监听状态变化并触发重建（类似 React useSelector）；② **ref.read**：在按钮 onTap 等事件回调中一次性读取/调方法（绝不在 build 里用）；③ **ref.listen**：监听状态变化执行一次性副作用（如弹 SnackBar、跳转页面）
+- **参考答法**：可以把 Riverpod 类比成前端的 Zustand + TanStack Query 合体。在 Color 11 首页我们按业务拆了 wardrobe / weather / home_recommend / body_profile / color_summary 五个独立 Provider，互不阻塞且测试时能用 ProviderScope overrides 一行替换成假数据。
+- **面试官连环追问**：
+  - 为什么绝对不能在 build() 方法里直接调用 ref.read() 来渲染 UI，也不能在 onPressed 回调里用 ref.watch()？
+
+### STK-04. 【Flutter】Color 11 使用 go_router 管理路由，context.go() 和 context.push() 有什么区别？怎么做登录鉴权重定向和底部 Tab 保活？
+
+- **来源**：专项 · Flutter ｜ **难度**：低 ｜ **标签**：`Flutter` `go_router` `路由管理`
+- **核心要点**：
+  - go vs push：context.go("/home") 会**替换整条路由栈**到目标路径（适合切换底部 Tab 或登录后跳转首页防返回登录页）；context.push("/wardrobe/capture") 在当前栈顶**压入新页面**（保留返回箭头回到原页）
+  - 登录守卫：在 GoRouter 的 redirect 回调中检查登录态，未登录访问受保护路由自动重定向到 /login
+  - 底部 5 Tab 保活：用 StatefulShellRoute.indexedStack 包裹 5 个底部导航页，切换 Tab 时保持各自滚动位置和页面状态不销毁
+- **参考答法**：go_router 就像前端的 Vue Router / React Router，声明式配置 URL 路径和参数（如 /scene?scene=date），天然支持 Web URL 和 App Deep Link，比 Flutter 原始 Navigator.push 好维护得多。
+- **面试官连环追问**：
+  - 如果用户在“衣柜页”点“拍照录入”，录入成功后返回，应该用 pop 还是 go？怎么通知衣柜列表刷新？
+
+### STK-05. 【Flutter】Color 11 的网络层（Dio）设计了哪些拦截器？Token 为什么存 flutter_secure_storage 而不是 shared_preferences？
+
+- **来源**：专项 · Flutter ｜ **难度**：中 ｜ **标签**：`Flutter` `Dio` `拦截器` `安全存储`
+- **核心要点**：
+  - Color 11 的 3 层 Dio 拦截器链：① auth_interceptor（自动注入 Authorization: Bearer Token，401 处理）；② envelope_interceptor（统一解包后端 { code, message, data } 信封并转换业务异常 ApiException）；③ retry_interceptor（弱网/瞬时错误自动有限重试）
+  - 存储安全区别：shared_preferences 底层存明文 plist/XML，适合存主题、引导标志等非敏感配置；**flutter_secure_storage** 底层调用 iOS Keychain 和 Android Keystore 硬件级加密存储，专门用来存 JWT Token 等敏感凭证
+- **参考答法**：Dio 拦截器思路和前端 Axios 完全一致，把鉴权、解包、错误处理、重试全部收口在网络层，业务 Provider 只拿干净的强类型 DTO；凭证存储严格区分加密 Keychain（Token）和普通偏好（非敏感设置）。
+- **面试官连环追问**：
+  - Color 11 里用 swagger_parser + freezed 自动生成 Dart API 客户端和模型，带来了什么好处？
+
+### STK-06. 【Flutter】Dart 的事件循环和 JS 类似吗？遇到耗时计算（如大图压缩/解析大 JSON）导致 UI 掉帧怎么解决？（Isolate）
+
+- **来源**：专项 · Flutter ｜ **难度**：中 ｜ **标签**：`Flutter` `Dart异步` `Isolate` `freezed`
+- **核心要点**：
+  - 单线程事件循环：Dart 主线程（UI Isolate）同样有 Microtask Queue（优先清空）和 Event Queue，async/await + Future 对应 JS Promise，Stream 对应异步数据流/SSE
+  - Isolate 并发：Dart 没有共享内存多线程（省去锁竞争），并发靠 **Isolate**（独立内存堆，通过 SendPort/ReceivePort 消息通信，类似浏览器 Web Worker）
+  - 实战用法：重 CPU 任务（压缩高分辨率照片、解析超大 JSON）用 Isolate.run(() => ...) 或 compute() 丢到后台 Isolate，避免阻塞主 UI 线程造成 16ms 掉帧
+  - freezed 作用：代码生成不可变数据类（自动生成 copyWith、== 值比较、fromJson/toJson 和联合类型），配合 Riverpod 判断状态变化极其可靠
+- **参考答法**：前端转看 Dart 会极度亲切：Future ≈ Promise，Isolate ≈ Web Worker，freezed ≈ TypeScript 不可变类型 + Immer/Zod。只要记住“网络 I/O 用 async/await，重 CPU 计算丢 Isolate.run”就不会写卡顿页面。
+- **面试官连环追问**：
+  - 为什么 Dart 里两个内容一样的普通对象 a == b 默认是 false，用了 freezed 之后就变成了 true？
+
+### STK-07. 【Prisma】Prisma 的核心工作流是什么？prisma migrate dev、migrate deploy、db push 和 prisma generate 分别干什么？
+
+- **来源**：专项 · Prisma ｜ **难度**：低 ｜ **标签**：`Prisma` `工作流` `Migration`
+- **核心要点**：
+  - 核心工作流：修改 schema.prisma（单一数据模型定义）→ 生成并应用 SQL 迁移 → prisma generate 重新生成带完整 TS 类型的 PrismaClient
+  - 4 个高频命令区分：① **migrate dev**（开发环境：对比差异生成带时间戳的 SQL 迁移文件 + 执行 + 自动 generate）；② **migrate deploy**（生产/CI 环境：只按序执行已有迁移文件，绝不自动生成或删库）；③ **db push**（原型速试：直接同步表结构但不生成迁移历史，生产禁用）；④ **generate**（仅按 schema 重新生成 node_modules/.prisma/client 类型代码，不碰数据库）
+- **参考答法**：Color 11 仓库里 apps/api/prisma/migrations/ 下那 6 个带时间戳的目录（add_wechat_auth、add_body_profile、add_agent_sessions、add_try_on_tasks、add_membership 等）就是通过 migrate dev 版本化沉淀下来的，上线只跑 migrate deploy 保证生产库绝对受控。
+- **面试官连环追问**：
+  - 如果不小心手动改了数据库表结构导致和 prisma/migrations 记录不一致（Migration Drift），怎么排查处理？
+
+### STK-08. 【Prisma】Prisma 查询中 include 和 select 有什么区别？在查询用户或关联数据时怎么防止泄露 passwordHash 和 N+1 问题？
+
+- **来源**：专项 · Prisma ｜ **难度**：中 ｜ **标签**：`Prisma` `include/select` `N+1优化`
+- **核心要点**：
+  - select：白名单精确选列（只查需要的字段，例如 MembershipService.getStatus 只 select { membershipTier: true, membershipExpiresAt: true }，省网络传输且避免查出 passwordHash）
+  - include：查主表全量标量字段 + 顺带加载指定关联表（如查 AgentSession 时 include: { messages: true }），注意 select 和 include 不能在同一层混用
+  - 防 N+1：绝不在 for 循环里 await prisma.xxx.findUnique；改用单次 include / 嵌套 select / where: { id: { in: ids } } 批量捞回（Prisma 5+ 还支持 relationLoadStrategy: "join" 直接发数据库层 JOIN）
+- **参考答法**：记住两条纪律：涉及 User 表或列表大字段（Json/Text）一律显式 select 白名单防泄密和省流量；查关联用 include 或 IN 批量查消灭 N+1。
+- **面试官连环追问**：
+  - Prisma 默认的 include 底层发的是 SQL JOIN 还是两条 SELECT ... WHERE id IN (...)？各有什么优缺点？
+
+### STK-09. 【Prisma】Color 11 的 schema.prisma 里大量用了 @map、@@map、@@index、@db.Uuid 和 onDelete: Cascade，它们各自起什么作用？
+
+- **来源**：专项 · Prisma ｜ **难度**：低 ｜ **标签**：`Prisma` `Schema建模` `命名映射`
+- **核心要点**：
+  - @map("user_id") / @@map("clothing_items")：把数据库下划线命名（snake_case）映射成 TS 驼峰命名（camelCase），同时满足数据库规范与 JS/TS 代码规范
+  - @@index([userId, status])：显式声明业务联合索引（对应衣柜页按“某用户 + 在柜状态”高频筛选）
+  - @db.Uuid：指定底层 PostgreSQL 使用原生 16 字节二进制 uuid 类型，而不是 36 字节的 varchar，体积更小、索引更快
+  - onDelete: Cascade：级联删除（如删 User 时自动清理其 WechatAccount / BodyProfile / AgentSession / TryOnTask，避免孤儿脏数据）
+- **参考答法**：这些注解让数据库物理设计与 TypeScript 领域模型各守各的规范：库里是 snake_case + 原生 UUID + 精准联合索引，代码里是干净的 camelCase 强类型对象。
+- **面试官连环追问**：
+  - 在 Color 11 的 BodyShape 枚举里写了 h_type @map("h-type")，为什么要这么映射？（Prisma 标识符不允许连字符 -，而契约枚举规范是 kebab-case）
+
+### STK-10. 【Prisma】Prisma 的事务 $transaction 有哪两种写法？交互式事务（Interactive Transaction）有什么注意事项？
+
+- **来源**：专项 · Prisma ｜ **难度**：中 ｜ **标签**：`Prisma` `事务` `$transaction`
+- **核心要点**：
+  - 写法 1（批量数组事务）：prisma.$transaction([op1, op2])，适合几条彼此不依赖前一步返回值的独立写操作，最简洁高效
+  - 写法 2（交互式回调事务）：prisma.$transaction(async (tx) => { ... })，支持先查再算再写（类似 TypeORM entityManager.transaction），**回调内必须全部用 tx 而不是 this.prisma**（否则同样会逃逸出事务！）
+  - 注意点：交互式事务默认超时仅 5 秒（maxWait / timeout 可配），严禁在事务内调用外部 HTTP / LLM / FastAPI 抠图，否则瞬间打爆数据库连接池
+- **参考答法**：和 TypeORM 事务心智模型一模一样：回调内用 tx 绑定同一条连接，绝不把慢的外部 AI/网络请求放进事务里。
+- **面试官连环追问**：
+  - 在 Prisma 里如果要做并发安全的库存/额度条件扣减，怎么写？（tx.userQuota.updateMany({ where: { userId, ... }, data: { ... } }) 判断 count === 1，或 $executeRaw）
+
+### STK-11. 【Prisma】当 Prisma API 表达不了复杂聚合、窗口函数或 pgvector 向量检索时怎么办？$queryRaw 和 $queryRawUnsafe 有什么安全区别？
+
+- **来源**：专项 · Prisma ｜ **难度**：中 ｜ **标签**：`Prisma` `原生SQL` `SQL注入` `pgvector`
+- **核心要点**：
+  - 使用标签模板语法 prisma.$queryRaw`SELECT ... WHERE user_id = ${uid}::uuid`：Prisma 会自动把插值编译成 PostgreSQL 参数化占位符（$1, $2），**100% 防 SQL 注入**
+  - $queryRawUnsafe(sqlString)：直接拼字符串执行，若拼了用户输入极易引发 SQL 注入，除非所有动态列名/表名经过严格白名单校验否则严禁使用
+  - 配合 pgvector：在 schema 中用 Unsupported("vector(1536)") 声明列，查询时通过 $queryRaw 执行 ORDER BY embedding <=> ${vec}::vector LIMIT 5
+- **参考答法**：Prisma 并不是“写不了复杂 SQL”，90% 常规 CRUD 吃满类型安全红利，10% 窗口函数/向量检索用标签模板 $queryRaw 安全兜底，兼顾开发效率与底层掌控力。
+- **面试官连环追问**：
+  - 使用 $queryRaw 时如果 WHERE 条件需要动态拼接（如可选筛选），Prisma 提供什么工具避免手拼字符串？（Prisma.sql / Prisma.join / Prisma.empty）
+
+### STK-12. 【PostgreSQL】Color 11 在 PostgreSQL 里大量使用了 Json 字段（如 primaryColor / items / styleTips）和 UUID，PostgreSQL 的 JSON 和 JSONB 有什么区别？
+
+- **来源**：专项 · PostgreSQL ｜ **难度**：中 ｜ **标签**：`PostgreSQL` `JSONB` `GIN索引` `UUID`
+- **核心要点**：
+  - JSON vs JSONB：JSON 原样存文本（写入快、读时每次重新解析、不支持建索引）；**JSONB 存分解后的二进制结构**（写入略慢、查询极快、支持 @> 包含查询和 **GIN 倒排索引**）——生产几乎一律选 JSONB（Prisma 在 PG 下映射为 jsonb）
+  - 半结构化建模权衡：像衣物多色卡（secondaryColors）、搭配打分明细（scores）、姿势引导文案（poseGuide）这类不需要跨表 JOIN 但结构演进快的数据放 JSONB 极省心；高频筛选字段（userId / status / category）仍抽成独立列建 B-Tree 索引
+  - UUID 注意：PG 原生 uuid 类型仅占 16 字节，远优于 MySQL 存 36 字节 char(36)
+- **参考答法**：PostgreSQL 最大的工程红利就是把关系型强一致和文档型灵活 JSONB 合二为一：核心检索条件抽独立列走 B-Tree，灵活扩展属性放 JSONB（需要按内部键筛选时加 GIN 索引），不用为了半结构化数据再额外运维一套 MongoDB。
+- **面试官连环追问**：
+  - 在 PostgreSQL 里怎么用 SQL 查询 JSONB 字段里的某个属性？（-> 返回 JSONB，->> 返回纯文本，@> 判断包含）
+
+### STK-13. 【PostgreSQL】相比你之前学过的 MySQL（InnoDB），PostgreSQL 在底层机制上有哪 4 个最核心的差异？
+
+- **来源**：专项 · PostgreSQL ｜ **难度**：中 ｜ **标签**：`PostgreSQL` `MySQL对比` `MVCC` `VACUUM`
+- **核心要点**：
+  - 1. 默认隔离级别不同：MySQL 默认 **Repeatable Read**（靠 MVCC + Next-Key Lock 防幻读）；PostgreSQL 默认 **Read Committed**（每次语句读最新已提交快照，减少锁冲突）
+  - 2. MVCC 与表存储不同：MySQL 是聚簇索引（行数据挂在主键 B+ 树叶子上）+ Undo Log 存旧版本；PG 是堆表（Heap Table，主键也是指向物理 ctid 的普通索引），更新会在堆表里写新行版本并标记旧行死亡（Dead Tuple），因此需要 **VACUUM / Autovacuum** 定期回收死元组防止表膨胀
+  - 3. 锁与并发：PG 读不阻塞写、写不阻塞读，且大部分 DDL（如加带默认值的列）支持事务回滚，比 MySQL 友好得多
+  - 4. 扩展生态无敌：原生支持部分唯一索引（WHERE deleted_at IS NULL）、RETURNING 子句、数组、JSONB 和 **pgvector**
+- **参考答法**：面试官问“你两个项目分别用了 MySQL 和 PostgreSQL，说说它们的底层区别”时，答出“默认隔离级别（RR vs RC）+ MVCC 堆表/VACUUM 机制 + 聚簇索引 vs 堆表 + pgvector/部分索引生态”这四点，直接秒杀绝大多数只会用 ORM 的候选人。
+- **面试官连环追问**：
+  - PostgreSQL 为什么有时会出现“表里其实只有 10 万行数据，磁盘却占了 5GB”的现象？怎么排查？（高频 UPDATE + 长事务阻断 Autovacuum 导致 Dead Tuple 表膨胀）
+
+### STK-14. 【PostgreSQL】PostgreSQL 的 EXPLAIN ANALYZE 怎么看？结合 Color 11 的 clothing_items 索引，讲讲 Seq Scan、Index Scan 和 Index Only Scan 的区别。
+
+- **来源**：专项 · PostgreSQL ｜ **难度**：中 ｜ **标签**：`PostgreSQL` `EXPLAIN ANALYZE` `索引调优`
+- **核心要点**：
+  - EXPLAIN vs EXPLAIN ANALYZE：前者只看优化器估算计划，后者会**真正执行 SQL**并给出真实耗时（actual time）与实际扫描行数（rows）——注意对 UPDATE/DELETE 跑 ANALYZE 必须包在 BEGIN; ... ROLLBACK; 里防真改库
+  - 4 种常见扫描方式：① **Seq Scan**（全表扫，大表需警惕）；② **Index Scan**（走索引再回堆表取数据）；③ **Index Only Scan**（覆盖索引，只读索引+Visibility Map 免回堆表，最快）；④ **Bitmap Index/Heap Scan**（结果行较多时先汇总物理页位图再顺序读盘，减少随机 I/O）
+  - Color 11 实例：clothing_items 建了 @@index([userId, status]) 和 @@index([userId, category])，按 userId + status 查在柜衣柜走 Index Scan，若只 count(*) 或查索引列则走 Index Only Scan
+- **参考答法**：排查 PG 慢查询的黄金命令是 EXPLAIN (ANALYZE, BUFFERS)，重点看实际耗时最长的节点、有没有意外的 Seq Scan、以及估算行数和实际行数是否严重偏差（偏差大说明需要 ANALYZE 更新统计信息）。
+- **面试官连环追问**：
+  - 为什么小表（比如只有 50 行）即使建了索引，PostgreSQL 优化器也经常故意选 Seq Scan？
+
+### STK-15. 【PostgreSQL + AI】Color 11 的 schema.prisma 注释里预留了二期用 pgvector 做向量检索，具体怎么在 PostgreSQL 里落地“语义搜衣柜 + 穿搭知识库 RAG”？
+
+- **来源**：专项 · PostgreSQL ｜ **难度**：中 ｜ **标签**：`PostgreSQL` `pgvector` `RAG` `Color 11`
+- **核心要点**：
+  - 1. 启用扩展：执行 CREATE EXTENSION IF NOT EXISTS vector; 零额外基础设施即可在同一库支持向量运算
+  - 2. 建列与索引：给 clothing_items 或 knowledge_chunks 加 embedding vector(1536) 列，建 **HNSW 余弦距离索引**（vector_cosine_ops）
+  - 3. 业务+向量混合检索：一条 SQL 同时完成 WHERE user_id = $1 AND status = "active" 的硬权限过滤 + ORDER BY embedding <=> $2::vector LIMIT 8 的语义召回，解决传统外部向量库难以和业务表做强一致事务同步的痛点
+  - 4. 异步更新：衣物入库或改标签后，通过 Bull 队列异步重算文本描述 Embedding 写回 PG，不阻塞前端保存
+- **参考答法**：把关系业务和向量检索收在同一个 PostgreSQL 里，对中小团队和 Color 11 这类多租户/个人隐私应用来说是性价比最高的 AI 架构：权限隔离天然在 SQL 层完成，部署维护成本直接减半。
+- **面试官连环追问**：
+  - 当 pgvector 表里数据量涨到几百万行且带 WHERE user_id = ? 过滤时，可能会遇到什么召回率下降问题？怎么调优？
+
+---
+
+## 八、真题收录（面试截图 / 实战真题）
 
 ### REAL-01. 7 & 2 的结果是多少？（按位与）
 
@@ -2133,7 +2362,7 @@ arr.shift();            // 返回 1，arr 变为 [99, 4]
 
 ---
 
-## 八、手写代码 / 开放系统设计 / STAR 行为面与灵魂拷问
+## 九、手写代码 / 开放系统设计 / STAR 行为面与高频 SQL
 
 ### CDH-01. 【手写】实现 Promise.all 和 Promise.allSettled（注意边界条件与顺序保证）
 
